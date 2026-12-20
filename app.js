@@ -8,6 +8,8 @@ import {
   collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, deleteField, writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { normalizza, idDaNome, centesimiDaTesto, euro, prezzoMinimo, calcolaConviene } from './calc.js';
+import { righeScontrino, totaleScontrino, riconosciNegozio, indovinaArticolo, codiceValido } from './scontrino.js';
+import { avviaScanner, fermaScanner, cercaProdotto, leggiFoto } from './strumenti.js';
 
 // ---------------------------------------------------------------------------
 // Configurazione web di Firebase. NON è segreta: serve al browser per sapere
@@ -36,14 +38,15 @@ var NEGOZI_INIZIALI = [
   { id: 'md', nome: 'MD', indirizzo: 'Viale Italia 107', distanza: '1,1 km' },
   { id: 'coop', nome: 'Coop', indirizzo: 'Piazza XX Settembre', distanza: '1,4 km' }
 ];
+var RACCOLTE = ['articoli', 'prezzi', 'preferiti', 'negozi', 'codici', 'alias'];
 var CODICE_OK = /^[A-Za-z0-9_-]{16,64}$/;
 var LS = { codice: 'spesa.codice', io: 'spesa.io', vista: 'spesa.vista', presiAperti: 'spesa.presiAperti' };
 
 // Stato dell'app (tutto in memoria, aggiornato in tempo reale da Firestore)
 var S = {
   codice: null, io: null, vista: 'comune', filtro: 'tutte',
-  articoli: [], prezzi: {}, preferiti: [], negozi: [],
-  grezzi: { articoli: [], prezzi: [], preferiti: [], negozi: [] },
+  articoli: [], prezzi: {}, preferiti: [], negozi: [], codici: {}, alias: {},
+  grezzi: { articoli: [], prezzi: [], preferiti: [], negozi: [], codici: [], alias: [] },
   arrivati: false, sincronizzato: false, lento: false, errore: null,
   negoziCreati: false, schedaId: null
 };
@@ -323,6 +326,18 @@ function ascolta() {
     disegna();
   }, errore);
 
+  onSnapshot(col('codici'), function (snap) {
+    S.grezzi.codici = grezzi(snap);
+    S.codici = {};
+    S.grezzi.codici.forEach(function (g) { S.codici[g.id] = g.dati; });
+  }, function (e) { console.warn('codici non disponibili', e); });
+
+  onSnapshot(col('alias'), function (snap) {
+    S.grezzi.alias = grezzi(snap);
+    S.alias = {};
+    S.grezzi.alias.forEach(function (g) { if (g.dati.riga && g.dati.norm) S.alias[normalizza(g.dati.riga)] = g.dati.norm; });
+  }, function (e) { console.warn('alias non disponibili', e); });
+
   onSnapshot(col('negozi'), opz, function (snap) {
     S.grezzi.negozi = grezzi(snap);
     // Prima volta in questa casa: crea i supermercati di partenza.
@@ -522,6 +537,7 @@ function nomiNoti() {
   S.articoli.forEach(function (a) { metti(a.nome); });
   Object.keys(S.prezzi).forEach(function (k) { metti(S.prezzi[k].nome); });
   S.preferiti.forEach(function (p) { metti(p.nome); });
+  Object.keys(S.codici).forEach(function (k) { metti(S.codici[k].nome); });
   return m;
 }
 
@@ -627,8 +643,15 @@ function chiudiScheda() {
   if (b.classList.contains('conferma')) { clearTimeout(b._timer); b.classList.remove('conferma'); b.textContent = b._testo; }
 }
 $('scheda-chiudi').addEventListener('click', chiudiScheda);
-$('velo').addEventListener('click', chiudiScheda);
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.schedaId) chiudiScheda(); });
+$('velo').addEventListener('click', function () {
+  if (!$('finestra').hidden) chiudiFinestra(); else chiudiScheda();
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  if (!$('scanner').hidden) chiudiScanner();
+  else if (!$('finestra').hidden) chiudiFinestra();
+  else if (S.schedaId) chiudiScheda();
+});
 
 function aggiornaScheda() {
   var a = articolo(S.schedaId);
@@ -895,6 +918,249 @@ $('form-negozio').addEventListener('submit', function (e) {
   toast(nome + ' aggiunto');
 });
 
+
+// ---------------------------------------------------------------------------
+// Finestra generica (sopra la pagina, come la scheda articolo)
+// ---------------------------------------------------------------------------
+function apriFinestra(titolo) {
+  $('finestra-titolo').textContent = titolo;
+  var corpo = $('finestra-corpo');
+  corpo.textContent = '';
+  $('velo').hidden = false;
+  $('finestra').hidden = false;
+  $('finestra').scrollTop = 0;
+  return corpo;
+}
+function chiudiFinestra() {
+  $('finestra').hidden = true;
+  if (!S.schedaId) $('velo').hidden = true;
+}
+$('finestra-chiudi').addEventListener('click', chiudiFinestra);
+
+// ---------------------------------------------------------------------------
+// Codice a barre
+// ---------------------------------------------------------------------------
+function listaCorrente() {
+  return S.vista === 'comune' || S.vista === 'tao' || S.vista === 'enri' ? S.vista : 'comune';
+}
+
+function apriScanner() {
+  $('scanner').hidden = false;
+  $('scanner-codice').value = '';
+  $('scanner-stato').textContent = 'Avvio la fotocamera…';
+  avviaScanner($('scanner-video'), function (codice) {
+    chiudiScanner();
+    gestisciCodice(codice);
+  }, function (e) {
+    $('scanner-stato').textContent = e.message;
+  });
+  setTimeout(function () {
+    if (!$('scanner').hidden && $('scanner-stato').textContent === 'Avvio la fotocamera…') {
+      $('scanner-stato').textContent = 'Inquadra il codice a barre dentro il riquadro giallo';
+    }
+  }, 1500);
+}
+function chiudiScanner() {
+  fermaScanner();
+  $('scanner').hidden = true;
+}
+$('btn-scanner').addEventListener('click', apriScanner);
+$('scanner-annulla').addEventListener('click', chiudiScanner);
+$('scanner-manuale').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var c = $('scanner-codice').value.replace(/\s/g, '');
+  if (!codiceValido(c)) { toast('Codice non valido: controlla le cifre'); return; }
+  chiudiScanner();
+  gestisciCodice(c);
+});
+
+// Nomi già usati che somigliano al nome proposto (così si condividono i prezzi)
+function nomiSimili(testo) {
+  var noti = nomiNoti();
+  var parole = normalizza(testo).replace(/[^a-z ]+/g, ' ').split(' ').filter(function (p) { return p.length >= 3; });
+  return Object.keys(noti).filter(function (n) {
+    return n.split(' ').some(function (x) {
+      return x.length >= 3 && parole.some(function (y) { return y.indexOf(x) === 0 || x.indexOf(y) === 0; });
+    });
+  }).sort().slice(0, 6).map(function (n) { return noti[n]; });
+}
+
+function gestisciCodice(codice) {
+  var lista = listaCorrente();
+  var noto = S.codici[codice];
+  if (noto && noto.nome) {
+    var giaPresente = S.articoli.some(function (a) { return a.lista === lista && a.norm === normalizza(noto.nome) && !a.preso; });
+    aggiungi(noto.nome, 1, lista);
+    if (!giaPresente) toast(noto.nome + ' aggiunto alla lista ' + nomeLista(lista));
+    return;
+  }
+  var corpo = apriFinestra('Codice ' + codice);
+  corpo.appendChild(el('p', { text: 'Cerco il prodotto nell\'archivio Open Food Facts…' }));
+  cercaProdotto(codice).then(function (p) {
+    confermaCodice(codice, p, lista, null);
+  }, function (e) {
+    confermaCodice(codice, null, lista, e.message);
+  });
+}
+
+function confermaCodice(codice, prodotto, lista, problema) {
+  if ($('finestra').hidden) return;              // chiusa nel frattempo
+  var corpo = apriFinestra('Prodotto nuovo');
+  var proposta = prodotto && prodotto.nome ? maiuscolaIniziale(prodotto.nome) : '';
+  var info;
+  if (prodotto && prodotto.nome) {
+    info = 'Trovato: ' + [prodotto.nome, prodotto.marca, prodotto.formato].filter(Boolean).join(' · ');
+  } else if (problema) {
+    info = 'Non riesco a raggiungere l\'archivio dei prodotti (' + problema + '). Scrivi tu il nome.';
+  } else {
+    info = 'Questo prodotto non è nell\'archivio. Scrivi tu il nome.';
+  }
+  var input = el('input', { id: 'nome-codice', maxlength: '60', autocomplete: 'off', value: proposta,
+    placeholder: 'es. Latte', autocapitalize: 'sentences' });
+  corpo.appendChild(el('p', { class: 'piccolo', text: info }));
+  corpo.appendChild(el('label', { class: 'finestra-campo', for: 'nome-codice', text: 'Nome da mettere in lista' }));
+  corpo.appendChild(input);
+  var simili = nomiSimili(proposta + ' ' + (prodotto ? prodotto.marca : ''));
+  if (simili.length) {
+    corpo.appendChild(el('p', { class: 'piccolo', text: 'Oppure usa un nome che avete già (così valgono gli stessi prezzi):' }));
+    var chips = el('div', { class: 'suggerimenti' });
+    simili.forEach(function (n) {
+      chips.appendChild(el('button', { type: 'button', 'data-nome': n, text: n }));
+    });
+    chips.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (b) input.value = b.getAttribute('data-nome');
+    });
+    corpo.appendChild(chips);
+  }
+  var ok = el('button', { class: 'btn primario', type: 'button', text: 'Aggiungi alla lista ' + nomeLista(lista) });
+  ok.addEventListener('click', function () {
+    var nome = maiuscolaIniziale(input.value);
+    if (!normalizza(nome)) { toast('Scrivi un nome'); input.focus(); return; }
+    setDoc(doc(col('codici'), codice), {
+      nome: nome, norm: normalizza(nome), aggiuntoDa: S.io, creatoIl: Date.now()
+    }).catch(errSalvataggio);
+    S.codici[codice] = { nome: nome };
+    aggiungi(nome, 1, lista);
+    chiudiFinestra();
+    toast(nome + ' aggiunto. La prossima volta lo riconosco subito.');
+  });
+  corpo.appendChild(el('div', { class: 'finestra-azioni' }, [ok]));
+  if (!proposta) input.focus();
+}
+
+// ---------------------------------------------------------------------------
+// Foto dello scontrino -> prezzi
+// ---------------------------------------------------------------------------
+$('in-foto').addEventListener('change', function () {
+  var file = this.files && this.files[0];
+  this.value = '';
+  if (!file) return;
+  var corpo = apriFinestra('Scontrino');
+  var stato = el('p', { text: 'Preparo la foto…' });
+  var barra = el('span');
+  corpo.appendChild(stato);
+  corpo.appendChild(el('div', { class: 'barra' }, [barra]));
+  corpo.appendChild(el('p', { class: 'piccolo', text: 'La foto viene letta qui sul telefono: non viene mandata a nessuno.' }));
+  leggiFoto(file, function (testo, pct) {
+    stato.textContent = testo + (pct ? ' ' + pct + '%' : '');
+    barra.style.width = (pct || 0) + '%';
+  }).then(function (testo) {
+    if (!$('finestra').hidden) mostraScontrino(testo);
+  }, function (e) {
+    console.error(e);
+    stato.textContent = 'Non sono riuscito a leggere la foto: ' + (e && e.message ? e.message : e);
+  });
+});
+
+function mostraScontrino(testo) {
+  var righe = righeScontrino(testo);
+  var noti = nomiNoti();
+  var corpo = apriFinestra('Controlla lo scontrino');
+
+  var selNeg = el('select', { id: 'scontrino-negozio' }, [el('option', { value: '', text: '— scegli il supermercato —' })]);
+  var trovato = riconosciNegozio(testo, S.negozi);
+  S.negozi.forEach(function (n) {
+    selNeg.appendChild(el('option', { value: n.id, text: n.nome, selected: n.id === trovato ? 'selected' : null }));
+  });
+  corpo.appendChild(el('label', { class: 'finestra-campo', for: 'scontrino-negozio', text: 'Supermercato' }));
+  corpo.appendChild(selNeg);
+
+  var totale = totaleScontrino(testo);
+  var somma = righe.reduce(function (t, r) { return t + r.totale; }, 0);
+  if (righe.length && totale !== null) {
+    corpo.appendChild(el('p', { class: 'avviso' + (somma === totale ? '' : ' errore'), text: somma === totale
+      ? 'La somma delle righe (' + euro(somma) + ') torna con il totale dello scontrino.'
+      : 'Attenzione: la somma delle righe lette (' + euro(somma) + ') non torna con il totale dello scontrino (' +
+        euro(totale) + '). Qualche prezzo è stato letto male: controllali con lo scontrino in mano.' }));
+  }
+  if (!righe.length) {
+    corpo.appendChild(el('p', { text: 'Non ho trovato righe con un prezzo. Riprova con una foto dritta, ' +
+      'da vicino e ben illuminata, con lo scontrino appoggiato su un piano scuro.' }));
+  } else {
+    corpo.appendChild(el('p', { class: 'piccolo', text: 'Per ogni riga scegli l\'articolo a cui collegarla e controlla ' +
+      'il prezzo per confezione. Le righe su "Non salvare" vengono ignorate. I collegamenti li ricordo per la prossima volta.' }));
+  }
+
+  var nomiOrdinati = Object.keys(noti).sort(function (a, b) { return noti[a].localeCompare(noti[b], 'it'); });
+  var campi = righe.map(function (r, i) {
+    var scelto = indovinaArticolo(r.testo, noti, S.alias);
+    if (scelto && noti[scelto] === undefined) scelto = null;
+    var sel = el('select', { 'aria-label': 'Articolo per la riga ' + r.testo }, [
+      el('option', { value: '', text: 'Non salvare' }),
+      el('option', { value: '+', text: 'Nuovo: ' + r.nome })
+    ]);
+    nomiOrdinati.forEach(function (n) {
+      sel.appendChild(el('option', { value: n, text: noti[n], selected: n === scelto ? 'selected' : null }));
+    });
+    var prezzo = el('input', { inputmode: 'decimal', value: euro(r.prezzo).replace(' €', ''),
+      'aria-label': 'Prezzo per confezione di ' + r.testo });
+    var box = el('div', { class: 'riga-scontrino' + (sel.value ? ' collegata' : '') }, [
+      el('span', { class: 'letto', text: r.testo + (r.qta > 1 ? '  (' + r.qta + ' pezzi)' : '') +
+        (r.sconto ? '  (con sconto)' : '') }),
+      el('div', { class: 'campi' }, [sel, prezzo])
+    ]);
+    sel.addEventListener('change', function () { box.className = 'riga-scontrino' + (sel.value ? ' collegata' : ''); });
+    corpo.appendChild(box);
+    return { riga: r, sel: sel, prezzo: prezzo };
+  });
+
+  corpo.appendChild(el('details', null, [
+    el('summary', { text: 'Testo letto dalla foto' }),
+    el('pre', { class: 'testo-letto', text: testo })
+  ]));
+
+  if (!righe.length) return;
+  var salva = el('button', { class: 'btn primario', type: 'button', text: 'Salva i prezzi' });
+  salva.addEventListener('click', function () {
+    var neg = selNeg.value;
+    if (!neg) { toast('Scegli il supermercato'); selNeg.focus(); return; }
+    var daSalvare = [];
+    for (var i = 0; i < campi.length; i++) {
+      var c = campi[i];
+      if (!c.sel.value) continue;
+      var cent = centesimiDaTesto(c.prezzo.value);
+      if (cent === null) { toast('Prezzo non valido per ' + c.riga.testo); c.prezzo.focus(); return; }
+      var nome = c.sel.value === '+' ? c.riga.nome : noti[c.sel.value];
+      daSalvare.push({ riga: c.riga, nome: nome, norm: normalizza(nome), cent: cent });
+    }
+    if (!daSalvare.length) { toast('Nessuna riga collegata a un articolo'); return; }
+    var b = writeBatch(db);
+    daSalvare.forEach(function (x) {
+      var p = {}; p[neg] = x.cent;
+      b.set(doc(col('prezzi'), idDaNome(x.norm)),
+        { nome: x.nome, norm: x.norm, p: p, aggiornatoIl: Date.now(), aggiornatoDa: S.io }, { merge: true });
+      b.set(doc(col('alias'), idDaNome(normalizza(x.riga.testo))),
+        { riga: x.riga.testo, norm: x.norm, nome: x.nome, aggiornatoIl: Date.now() });
+    });
+    b.commit().catch(errSalvataggio);
+    var nomeNeg = selNeg.options[selNeg.selectedIndex].text;
+    chiudiFinestra();
+    toast('Salvati ' + daSalvare.length + ' prezzi per ' + nomeNeg);
+  });
+  corpo.appendChild(el('div', { class: 'finestra-azioni' }, [salva]));
+}
+
 // ---------------------------------------------------------------------------
 // Condivisione e backup
 // ---------------------------------------------------------------------------
@@ -913,7 +1179,8 @@ $('btn-copia-link').addEventListener('click', function () {
 $('btn-backup').addEventListener('click', function () {
   var dati = {
     app: 'spesa-di-casa', versione: 1, esportatoIl: new Date().toISOString(),
-    articoli: S.grezzi.articoli, prezzi: S.grezzi.prezzi, preferiti: S.grezzi.preferiti, negozi: S.grezzi.negozi
+    articoli: S.grezzi.articoli, prezzi: S.grezzi.prezzi, preferiti: S.grezzi.preferiti, negozi: S.grezzi.negozi,
+    codici: S.grezzi.codici, alias: S.grezzi.alias
   };
   var blob = new Blob([JSON.stringify(dati, null, 2)], { type: 'application/json' });
   var url = URL.createObjectURL(blob);
@@ -933,7 +1200,7 @@ $('in-ripristina').addEventListener('change', function () {
     try { dati = JSON.parse(lettore.result); } catch (e) { dati = null; }
     if (!dati || dati.app !== 'spesa-di-casa') { toast('Questo file non è un backup della spesa'); input.value = ''; return; }
     var tutti = [];
-    ['articoli', 'prezzi', 'preferiti', 'negozi'].forEach(function (c) {
+    RACCOLTE.forEach(function (c) {
       (dati[c] || []).forEach(function (g) { if (g && g.id && g.dati) tutti.push([c, g.id, g.dati]); });
     });
     if (!window.confirm('Ripristinare ' + tutti.length + ' elementi dal backup? ' +

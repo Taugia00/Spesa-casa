@@ -64,6 +64,10 @@
         <button class="btn primario" type="submit">Aggiungi</button>
       </form>
       <div id="suggerimenti" class="suggerimenti"></div>
+      <div class="strumenti">
+        <button id="btn-scanner" class="btn" type="button">Codice a barre</button>
+        <label class="btn" for="in-foto">Foto scontrino</label>
+      </div>
       <div id="preferiti" class="chips"></div>
       <ul id="lista-da-prendere" class="lista"></ul>
       <p id="lista-vuota" class="vuoto" hidden>Lista vuota. Aggiungi qualcosa qui sopra.</p>
@@ -87,6 +91,9 @@
         <button type="button" data-filtro="comune">Comune</button>
         <button type="button" data-filtro="tao">TAO</button>
         <button type="button" data-filtro="enri">Enri</button>
+      </div>
+      <div class="strumenti">
+        <label class="btn" for="in-foto">Foto scontrino: aggiorna i prezzi</label>
       </div>
       <div id="conviene"></div>
     </section>
@@ -148,6 +155,31 @@
     <div id="scheda-prezzi" class="prezzi-form"></div>
 
     <button id="scheda-elimina" class="btn pericolo" type="button">Elimina articolo</button>
+  </div>
+
+ <input id="in-foto" type="file" accept="image/*" class="nascosto">
+
+  <!-- Fotocamera per il codice a barre -->
+  <div id="scanner" class="scanner" role="dialog" aria-modal="true" aria-label="Scansiona codice a barre" hidden>
+    <div class="scanner-video">
+      <video id="scanner-video" playsinline muted autoplay></video>
+      <div class="mirino" aria-hidden="true"></div>
+    </div>
+    <p id="scanner-stato" class="scanner-stato">Inquadra il codice a barre</p>
+    <form id="scanner-manuale" class="aggiungi" autocomplete="off">
+      <input id="scanner-codice" inputmode="numeric" placeholder="oppure scrivi le cifre" maxlength="14" aria-label="Codice a barre">
+      <button class="btn primario" type="submit">OK</button>
+    </form>
+    <button id="scanner-annulla" class="btn" type="button">Annulla</button>
+  </div>
+
+  <!-- Finestra generica (prodotto nuovo, controllo scontrino) -->
+  <div id="finestra" class="scheda" role="dialog" aria-modal="true" aria-labelledby="finestra-titolo" hidden>
+    <div class="scheda-testa">
+      <h2 id="finestra-titolo"></h2>
+      <button id="finestra-chiudi" class="btn" type="button">Chiudi</button>
+    </div>
+    <div id="finestra-corpo"></div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
