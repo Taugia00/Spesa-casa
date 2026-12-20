@@ -1,0 +1,28 @@
+rules_version = '2';
+
+// Regole del database della spesa.
+// Si può leggere e scrivere SOLO:
+//  - se si è entrati (accesso anonimo di Firebase);
+//  - dentro case/{codiceCasa}/..., con un codice casa di 16-64 caratteri;
+//  - nelle quattro raccolte usate dal sito.
+// L'elenco delle case non è leggibile: chi non conosce il codice non vede niente.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function entrato() {
+      return request.auth != null;
+    }
+    function codiceValido(codice) {
+      return codice.matches('^[A-Za-z0-9_-]{16,64}$');
+    }
+    function raccoltaValida(raccolta) {
+      return raccolta in ['articoli', 'prezzi', 'preferiti', 'negozi'];
+    }
+
+    match /case/{codice}/{raccolta}/{id} {
+      allow read, delete: if entrato() && codiceValido(codice) && raccoltaValida(raccolta);
+      allow create, update: if entrato() && codiceValido(codice) && raccoltaValida(raccolta)
+                            && request.resource.data.size() <= 20;
+    }
+  }
+}

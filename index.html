@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Spesa di casa</title>
+  <meta name="description" content="La lista della spesa condivisa di casa.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1d5fd1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Spesa">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-lista="comune">
+
+  <header class="testata">
+    <h1>Spesa di casa</h1>
+    <button id="btn-chi" class="btn-chi" type="button" hidden></button>
+  </header>
+
+  <div id="avviso" class="avviso" role="status" hidden></div>
+
+  <!-- 1. Manca il codice casa -->
+  <section id="schermata-codice" class="schermata" hidden>
+    <h2>Codice casa</h2>
+    <p>Per vedere la spesa serve il codice della casa. Di solito arriva già dentro il link che ti hanno mandato.</p>
+    <form id="form-codice" class="colonna">
+      <label for="in-codice">Incolla il codice o il link</label>
+      <input id="in-codice" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="es. k3J9…">
+      <button class="btn primario" type="submit">Entra</button>
+    </form>
+    <p class="piccolo">Prima volta in assoluto? Crea un codice nuovo e poi mandalo all'altra persona.</p>
+    <button id="btn-nuovo-codice" class="btn" type="button">Crea un codice nuovo</button>
+  </section>
+
+  <!-- 2. Chi sei -->
+  <section id="schermata-chi" class="schermata" hidden>
+    <h2>Chi sei?</h2>
+    <p>Serve per scrivere chi ha aggiunto e chi ha preso le cose. Lo ricordo su questo dispositivo.</p>
+    <div class="colonna">
+      <button class="btn grande tao" type="button" data-sono="TAO">Sono TAO</button>
+      <button class="btn grande enri" type="button" data-sono="Enri">Sono Enri</button>
+    </div>
+  </section>
+
+  <!-- 3. L'app -->
+  <main id="app" hidden>
+
+    <!-- Liste: Comune / TAO / Enri (stessa vista, cambia il colore) -->
+    <section id="vista-lista" class="vista">
+      <form id="form-aggiungi" class="aggiungi" autocomplete="off">
+        <input id="in-nome" class="in-nome" placeholder="Cosa serve?" maxlength="60"
+               autocapitalize="sentences" enterkeyhint="done" aria-label="Nome articolo">
+        <input id="in-qta" class="in-qta" type="number" inputmode="numeric" min="1" max="99"
+               value="1" aria-label="Quantità">
+        <button class="btn primario" type="submit">Aggiungi</button>
+      </form>
+      <div id="suggerimenti" class="suggerimenti"></div>
+      <div id="preferiti" class="chips"></div>
+      <ul id="lista-da-prendere" class="lista"></ul>
+      <p id="lista-vuota" class="vuoto" hidden>Lista vuota. Aggiungi qualcosa qui sopra.</p>
+
+      <div class="presi">
+        <button id="btn-presi" class="titolo-presi" type="button" aria-expanded="true">
+          <span>Presi</span> <span id="n-presi" class="conta">0</span>
+          <span class="freccia" aria-hidden="true"></span>
+        </button>
+        <div id="box-presi">
+          <ul id="lista-presi" class="lista"></ul>
+          <button id="btn-svuota" class="btn pericolo" type="button">Svuota i presi</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Conviene -->
+    <section id="vista-conviene" class="vista" hidden>
+      <div id="filtro-conviene" class="segmenti" role="group" aria-label="Filtra per lista">
+        <button type="button" data-filtro="tutte" class="attivo">Tutte</button>
+        <button type="button" data-filtro="comune">Comune</button>
+        <button type="button" data-filtro="tao">TAO</button>
+        <button type="button" data-filtro="enri">Enri</button>
+      </div>
+      <div id="conviene"></div>
+    </section>
+
+    <!-- Supermercati -->
+    <section id="vista-negozi" class="vista" hidden>
+      <h2>Supermercati</h2>
+      <p class="piccolo">Distanze in linea d'aria da via Piemonte 30, Messina.</p>
+      <ul id="lista-negozi" class="lista"></ul>
+      <form id="form-negozio" class="colonna riquadro" autocomplete="off">
+        <h3>Aggiungi un supermercato</h3>
+        <input id="in-negozio-nome" placeholder="Nome (es. Lidl)" maxlength="40" required>
+        <input id="in-negozio-indirizzo" placeholder="Indirizzo (es. Via Roma 1)" maxlength="80">
+        <input id="in-negozio-distanza" placeholder="Distanza (es. 1,2 km)" maxlength="20">
+        <button class="btn primario" type="submit">Aggiungi supermercato</button>
+      </form>
+
+      <div class="riquadro colonna">
+        <h3>Backup e condivisione</h3>
+        <p class="piccolo">Link da mandare a chi vive in casa (contiene il codice: non pubblicarlo).</p>
+        <button id="btn-copia-link" class="btn" type="button">Copia il link della casa</button>
+        <button id="btn-backup" class="btn" type="button">Scarica backup (file .json)</button>
+        <label class="btn" for="in-ripristina">Ripristina da backup</label>
+        <input id="in-ripristina" type="file" accept="application/json,.json" class="nascosto">
+        <button id="btn-esci" class="btn pericolo" type="button">Esci da questa casa su questo dispositivo</button>
+      </div>
+    </section>
+  </main>
+
+  <nav id="schede" class="schede" hidden>
+    <button type="button" data-vista="comune" class="comune attivo">Comune</button>
+    <button type="button" data-vista="tao" class="tao">TAO</button>
+    <button type="button" data-vista="enri" class="enri">Enri</button>
+    <button type="button" data-vista="conviene" class="conviene">Conviene</button>
+    <button type="button" data-vista="negozi" class="negozi">Negozi</button>
+  </nav>
+
+  <!-- Scheda articolo (si apre dal basso) -->
+  <div id="velo" class="velo" hidden></div>
+  <div id="scheda" class="scheda" role="dialog" aria-modal="true" aria-labelledby="scheda-titolo" hidden>
+    <div class="scheda-testa">
+      <h2 id="scheda-titolo"></h2>
+      <button id="scheda-chiudi" class="btn" type="button">Chiudi</button>
+    </div>
+    <p id="scheda-info" class="piccolo"></p>
+
+    <h3>Quantità</h3>
+    <div class="stepper">
+      <button id="qta-meno" class="btn" type="button" aria-label="Diminuisci">−</button>
+      <span id="qta-valore">1</span>
+      <button id="qta-piu" class="btn" type="button" aria-label="Aumenta">+</button>
+    </div>
+
+    <h3>Sposta in</h3>
+    <div id="scheda-sposta" class="segmenti"></div>
+
+    <h3>Prezzi per confezione</h3>
+    <p class="piccolo">Valgono in tutte le liste. Lascia vuoto se non lo sai.</p>
+    <div id="scheda-prezzi" class="prezzi-form"></div>
+
+    <button id="scheda-elimina" class="btn pericolo" type="button">Elimina articolo</button>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <noscript><p class="schermata">Questo sito ha bisogno di JavaScript.</p></noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
