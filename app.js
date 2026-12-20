@@ -24,8 +24,8 @@ var firebaseConfig = {
 
 var LISTE = [
   { id: 'comune', nome: 'Comune', colore: '#1d5fd1' },
-  { id: 'tao', nome: 'TAO', colore: '#0b8f86' },
-  { id: 'enri', nome: 'Enri', colore: '#e0670b' }
+  { id: 'tao', nome: 'TAO', colore: '#0a7a72' },
+  { id: 'enri', nome: 'Enri', colore: '#c25705' }
 ];
 var NEGOZI_INIZIALI = [
   { id: 'deco', nome: 'Decò', indirizzo: 'Via Palmara', distanza: '180 m' },
@@ -329,16 +329,17 @@ function ascolta() {
     if (snap.empty && !snap.metadata.fromCache && !S.negoziCreati) {
       S.negoziCreati = true;
       var b = writeBatch(db);
-      NEGOZI_INIZIALI.forEach(function (n) {
+      NEGOZI_INIZIALI.forEach(function (n, i) {
         b.set(doc(col('negozi'), n.id), {
-          nome: n.nome, indirizzo: n.indirizzo, distanza: n.distanza, metri: metri(n.distanza), creatoIl: Date.now()
+          nome: n.nome, indirizzo: n.indirizzo, distanza: n.distanza, metri: metri(n.distanza), ordine: i, creatoIl: Date.now()
         });
       });
       b.commit().catch(errSalvataggio);
     }
     S.negozi = S.grezzi.negozi.map(function (g) { return Object.assign({ id: g.id }, g.dati); });
     S.negozi.sort(function (a, b) {
-      return (a.metri || 99999) - (b.metri || 99999) || String(a.nome).localeCompare(b.nome, 'it');
+      return (a.metri || 99999) - (b.metri || 99999) || (a.ordine === undefined ? 99 : a.ordine) -
+        (b.ordine === undefined ? 99 : b.ordine) || String(a.nome).localeCompare(b.nome, 'it');
     });
     disegna();
   }, errore);
@@ -384,7 +385,6 @@ function vai(vista) {
   LISTE.forEach(function (l) { if (l.id === vista) colore = l.colore; });
   document.querySelector('meta[name="theme-color"]').setAttribute('content', colore);
   $('suggerimenti').textContent = '';
-  if (eLista) $('in-nome').placeholder = 'Cosa serve? (' + nomeLista(vista) + ')';
   disegna();
   window.scrollTo(0, 0);
 }

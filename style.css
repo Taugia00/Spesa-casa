@@ -32,10 +32,11 @@
     --ok: #4cd07d;
   }
 }
-body[data-lista="comune"] { --accento: var(--comune); }
-body[data-lista="tao"]    { --accento: var(--tao); }
-body[data-lista="enri"]   { --accento: var(--enri); }
-body[data-lista="altro"]  { --accento: #2b3038; }
+/* --forte: colore pieno (uguale nei due temi) per testata e pulsanti con testo bianco */
+body[data-lista="comune"] { --accento: var(--comune); --forte: #1d5fd1; }
+body[data-lista="tao"]    { --accento: var(--tao);    --forte: #0a7a72; }
+body[data-lista="enri"]   { --accento: var(--enri);   --forte: #c25705; }
+body[data-lista="altro"]  { --accento: #2b3038;       --forte: #2b3038; }
 
 /* ===== Base ===== */
 * { box-sizing: border-box; }
@@ -75,7 +76,7 @@ input:focus { outline: none; border-color: var(--accento); }
 /* ===== Testata ===== */
 .testata {
   display: flex; align-items: center; justify-content: space-between;
-  background: var(--accento);
+  background: var(--forte);
   color: #fff;
   padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
   position: sticky; top: 0; z-index: 5;
@@ -111,12 +112,12 @@ input:focus { outline: none; border-color: var(--accento); }
   background: var(--carta); font-weight: 600; cursor: pointer;
   text-align: center;
 }
-.btn.primario { background: var(--accento); border-color: var(--accento); color: #fff; }
+.btn.primario { background: var(--forte); border-color: var(--forte); color: #fff; }
 .btn.pericolo { color: var(--pericolo); border-color: var(--pericolo); }
 .btn.pericolo.conferma { background: var(--pericolo); color: #fff; }
 .btn.grande { min-height: 64px; font-size: 22px; font-family: var(--titoli); text-transform: uppercase; color: #fff; border: 0; }
-.btn.grande.tao { background: var(--tao); }
-.btn.grande.enri { background: var(--enri); }
+.btn.grande.tao { background: #0a7a72; }
+.btn.grande.enri { background: #c25705; }
 button:active { transform: scale(.98); }
 
 /* ===== Aggiunta rapida ===== */
